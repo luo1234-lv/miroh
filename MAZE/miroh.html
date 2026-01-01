@@ -1,0 +1,1694 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>迷宫游戏</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Microsoft YaHei', Arial, sans-serif;
+            background-image: url("img/3.jpg")
+        }
+
+        /* 宝箱专属样式（提高优先级，避免被覆盖） */
+        .maze-cell.has-treasure {
+            background-image: url("img/treasure.jpg") !important;
+            background-repeat: no-repeat !important;
+            background-position: center center !important;
+            background-size: contain !important;
+            color: transparent !important;
+        }
+
+        /* 移除宝箱样式的冗余伪元素（避免重复显示） */
+        .has-treasure::before {
+            display: none !important;
+        }
+
+        /* ===== 新增：游戏前置开场视频弹窗样式 ===== */
+        .video-start-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: #000;
+            z-index: 999999;
+            /* 层级最高，确保在最顶层 */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .video-start-content {
+            width: 90%;
+            max-width: 1000px;
+            position: relative;
+        }
+
+        .video-start-player {
+            width: 100%;
+            height: auto;
+            object-fit: contain;
+        }
+
+        .video-close-btn {
+            position: absolute;
+            top: -40px;
+            right: 0;
+            background: rgba(255, 0, 0, 0.8);
+            color: #fff;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .video-close-btn:hover {
+            background: rgba(255, 0, 0, 1);
+        }
+
+        /* 图标元素公共样式：确保背景图片不重复、居中、覆盖元素 */
+        .maze-cell.start,
+        .maze-cell.end,
+        .maze-cell.player,
+        .maze-cell.wall,
+        .maze-cell.path,
+        .maze-cell.path-highlight {
+            background-repeat: no-repeat;
+            background-position: center center;
+            background-size: contain;
+            /* 自适应元素大小，完整显示图标 */
+            color: transparent;
+            /* 隐藏原有文字（S/E/P/#/.），避免遮挡图标 */
+        }
+
+        .start-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 9999;
+        }
+
+        .start-content {
+            background: #fff;
+            padding: 30px;
+            border-radius: 12px;
+            max-width: 700px;
+            width: 95%;
+            text-align: left;
+        }
+
+        .start-content h3 {
+            color: #003366;
+            margin-bottom: 15px;
+            text-align: center;
+        }
+
+        .start-content ul {
+            padding-left: 25px;
+            line-height: 2.2;
+            color: #333;
+        }
+
+        .start-content li {
+            margin-bottom: 8px;
+        }
+
+        .start-btn {
+            background: #3498db;
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 18px;
+            margin-top: 20px;
+            display: block;
+            margin-left: auto;
+            margin-right: auto;
+            transition: background 0.3s;
+        }
+
+        .start-btn:hover {
+            background: #2980b9;
+        }
+
+        body {
+            background-color: #f0f2f5;
+            padding: 20px;
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        h1,
+        h2,
+        h3 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            color: #2c3e50;
+            border-bottom: 3px solid #3498db;
+            padding-bottom: 10px;
+        }
+
+        .menu {
+            text-align: center;
+            margin: 20px 0;
+        }
+
+        .menu button {
+            padding: 10px 20px;
+            margin: 0 5px;
+            background: #3498db;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background 0.3s;
+        }
+
+        .menu button:hover {
+            background: #2980b9;
+        }
+
+        .maze-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 20px 0;
+        }
+
+        .maze-grid {
+            display: grid;
+            gap: 1px;
+            background: #ccc;
+            padding: 5px;
+            border-radius: 5px;
+        }
+
+        .maze-cell {
+            width: 25px;
+            height: 25px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            font-weight: bold;
+        }
+
+        .wall {
+            background-image: url("img/tree.jpg");
+        }
+
+        .path {
+            background-image: url("img/grass.jpg");
+        }
+
+        .start {
+            background-image: url("img/door.jpg");
+        }
+
+        .end {
+            background-image: url("img/03f5f0e4c4ceda85116350d1f6337593.jpg");
+        }
+
+        .player {
+            background-image: url("img/nobi3.jpg");
+        }
+
+        .maze-cell.ghost {
+            background-image: none;
+            background-color: #ff3333;
+            color: #ffffff;
+            font-weight: bold;
+            text-align: center;
+            line-height: 25px;
+        }
+
+        .path-highlight {
+            background-image: url("img/heart.jpg");
+            background-color: #8e44ad;
+        }
+
+        .game-info {
+            margin: 15px 0;
+            padding: 10px;
+            background: #e8f4fd;
+            border-radius: 5px;
+            width: 100%;
+            max-width: 800px;
+        }
+
+        .controls {
+            margin: 20px 0;
+            text-align: center;
+        }
+
+        .controls button {
+            padding: 8px 15px;
+            margin: 0 3px;
+            font-size: 18px;
+        }
+
+        .info-panel {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 20px 0;
+            max-width: 800px;
+        }
+
+        .legend {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 15px;
+            margin: 15px 0;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 3px;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .help-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .help-content {
+            background: white;
+            padding: 25px;
+            border-radius: 10px;
+            max-width: 600px;
+            width: 90%;
+        }
+
+        .close-btn {
+            background: #e74c3c;
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 15px;
+        }
+
+        .stats {
+            margin: 20px 0;
+            padding: 15px;
+            background: #f1f8e9;
+            border-radius: 5px;
+        }
+
+        /* 替换你原有底部的 .legend-color.xxx 样式，直接复制粘贴即可 */
+        /* 父级 .legend 限定 + .legend-color.xxx，提高优先级，避免被覆盖 */
+        .legend .legend-color.start {
+            background-image: url("img/03f5f0e4c4ceda85116350d1f6337593.jpg");
+            /* 和迷宫起点图标一致，不要写错 */
+            background-repeat: no-repeat;
+            /* 同步公共样式，避免图片重复 */
+            background-position: center center;
+            /* 图片居中 */
+            background-size: contain;
+            /* 自适应图例尺寸 */
+            /* 去掉默认背景色，避免和图片冲突（可选，保留也可作为备用） */
+            background-color: transparent;
+        }
+
+        .legend .legend-color.end {
+            background-image: url("img/door.jpg");
+            /* 和迷宫终点图标一致 */
+            background-repeat: no-repeat;
+            background-position: center center;
+            background-size: contain;
+            background-color: transparent;
+        }
+
+        .legend .legend-color.wall {
+            background-image: url("img/tree.jpg");
+            /* 和迷宫墙壁图标一致 */
+            background-repeat: no-repeat;
+            background-position: center center;
+            background-size: contain;
+            background-color: transparent;
+        }
+
+        .legend .legend-color.path {
+            background-image: url("img/grass.jpg");
+            /* 和迷宫通路图标一致 */
+            background-repeat: no-repeat;
+            background-position: center center;
+            background-size: contain;
+            background-color: transparent;
+        }
+
+        .legend .legend-color.player {
+            background-image: url("img/nobi3.jpg");
+            /* 和迷宫玩家图标一致 */
+            background-repeat: no-repeat;
+            background-position: center center;
+            background-size: contain;
+            background-color: transparent;
+        }
+
+        .legend .legend-color.path-highlight {
+            background-image: url("img/heart.jpg");
+            background-repeat: no-repeat;
+            background-position: center center;
+            background-size: contain;
+            background-color: transparent;
+        }
+
+        /* ===== 适配自定义视频：胜利/死亡弹窗样式 ===== */
+        .anim-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(0, 0, 0, 0.95);
+            z-index: 99999;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.6s ease;
+        }
+
+        .anim-modal.active {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        /* 视频弹窗容器：适配视频比例，响应式 */
+        .anim-content {
+            width: 90%;
+            max-width: 800px;
+            border-radius: 20px;
+            text-align: center;
+            transform: scale(0.8);
+            transition: transform 0.8s cubic-bezier(0.25, 1, 0.5, 1);
+            overflow: hidden;
+            background: #000;
+        }
+
+        .anim-modal.active .anim-content {
+            transform: scale(1);
+        }
+
+        /* 胜利/死亡弹窗区分（可选，可自定义背景） */
+        .win-modal .anim-content {
+            border: 3px solid #2dd4bf;
+        }
+
+        .death-modal .anim-content {
+            border: 3px solid #ef4444;
+        }
+
+        /* 自定义视频样式：铺满容器，保持比例 */
+        .anim-video {
+            width: 100%;
+            height: 450px;
+            object-fit: contain;
+            background: #000;
+        }
+
+        /* 视频下方文案+按钮区 */
+        .anim-info {
+            padding: 20px 30px;
+        }
+
+        .anim-title {
+            font-size: 36px;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        .win-modal .anim-title {
+            color: #2dd4bf;
+        }
+
+        .death-modal .anim-title {
+            color: #ef4444;
+        }
+
+        .anim-desc {
+            font-size: 20px;
+            margin-bottom: 25px;
+            color: black;
+        }
+
+        .anim-btns {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .anim-btn {
+            padding: 12px 30px;
+            border: none;
+            border-radius: 8px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .anim-btn-primary {
+            background: #16a34a;
+            color: #fff;
+        }
+
+        .anim-btn-primary:hover {
+            background: #15803d;
+        }
+
+        .anim-btn-danger {
+            background: #dc2626;
+            color: #fff;
+        }
+
+        .anim-btn-danger:hover {
+            background: #b91c1c;
+        }
+
+        .anim-btn-default {
+            background: #94a3b8;
+            color: #fff;
+        }
+
+        .anim-btn-default:hover {
+            background: #64748b;
+        }
+
+        /* ===== 鬼贴图样式配置 ===== */
+        /* 1. 鬼单元格样式 - 启用背景贴图，统一图标公共规则 */
+        .maze-cell.ghost {
+            background-image: url("img/gui.jpg");
+            /* 替换为你的鬼贴图路径 */
+            background-repeat: no-repeat;
+            background-position: center center;
+            background-size: contain;
+            color: transparent;
+            /* 隐藏原有的G文字 */
+            background-color: transparent;
+            /* 移除原有红色背景，仅保留贴图 */
+        }
+
+        /* 2. 图例中鬼的样式 - 同步贴图，和迷宫中保持一致 */
+        .legend .legend-color.ghost {
+            background-image: url("img/gui.jpg");
+            /* 必须和上方鬼贴图路径一致 */
+            background-repeat: no-repeat;
+            background-position: center center;
+            background-size: contain;
+            background-color: transparent;
+        }
+    </style>
+</head>
+
+<body>
+    <!-- 新增：游戏前置开场视频弹窗（默认显示，最顶层） -->
+    <div id="video-start-modal" class="video-start-modal">
+        <div class="video-start-content">
+            <button class="video-close-btn" id="manual-close-video">跳过视频 ▶</button>
+            <video class="video-start-player" id="start-video" controls>
+                <!-- 替换为你的视频路径，保持原有项目资源路径规则 -->
+                <source src="img/shi.mp4" type="video/mp4">
+            </video>
+        </div>
+    </div>
+
+    <div class="container">
+        <h1>迷宫游戏</h1>
+
+        <!-- 游戏开始弹窗（默认显示） -->
+        <div id="start-modal" class="start-modal">
+            <div class="start-content">
+                <h3>٩(๑•̀ω•́๑)۶游戏说明</h3>
+                <ul>
+                    <li><strong style="font-size:22px;font-weight: bold; color:#003366">前情提要</strong>：<span
+                            style="color: #003366; font-size: 20px; font-weight: bold;">你重生了，重生成了一只nobi小兔掉落在了森林里，冬风凛冽，这一世，请去森林中寻找你的好友bobo夺回属于你的一切！</span>
+                    </li>
+                    <li><strong>核心玩法</strong>：从绿色起点(S)出发，操控玩家(P)移动至红色终点(E)</li>
+                    <li><strong>移动方式</strong>：支持【方向键 ↑↓←→】和【WASD】两种操控方式</li>
+                    <li><strong>辅助功能</strong>：按M键/点击「显示路径」可查看最短通关路线</li>
+                </ul>
+                <button class="start-btn" id="modal-start-btn">开始冒险</button>
+            </div>
+        </div>
+
+        <div class="menu">
+            <button id="btn-play">开始游戏</button>
+        </div>
+
+        <!-- 迷宫显示区域 -->
+        <div id="maze-view" class="maze-container hidden">
+            <div class="legend">
+                <div class="legend-item">
+                    <div class="legend-color start"></div>
+                    <span>起点</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color end"></div>
+                    <span>终点</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color wall"></div>
+                    <span>墙壁</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color path"></div>
+                    <span>通路</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color player"></div>
+                    <span>玩家</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color path-highlight"></div>
+                    <span>最短路径</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color ghost"></div>
+                    <span>鬼</span>
+                </div>
+            </div>
+
+            <div id="maze-grid" class="maze-grid"></div>
+
+            <div class="game-info" id="game-stats">
+                <p>尺寸: <span id="maze-size">--×--</span> | 步数: <span id="player-steps">0</span> | 位置: <span
+                        id="player-pos">(0,0)</span></p>
+            </div>
+
+
+        </div>
+
+        <!-- 游戏控制区 -->
+        <div id="game-controls" class="controls hidden">
+            <button id="btn-help">帮助 (H)</button>
+            <button id="btn-show-path">显示路径 (M)</button>
+            <button id="btn-quit">退出 (Q)</button>
+            <button id="btn-restart">重新开始 (R)</button>
+        </div>
+
+        <!-- 信息面板 -->
+        <div id="info-panel" class="info-panel hidden"></div>
+
+        <!-- 统计面板 -->
+        <div id="stats-panel" class="stats hidden"></div>
+
+        <!-- 胜利视频弹窗 -->
+        <div id="win-modal" class="anim-modal win-modal">
+            <div class="anim-content">
+                <video class="anim-video" id="win-video" loop>
+                    <source src="img/hu.mp4" type="video/mp4">
+                </video>
+                <div class="anim-info">
+                    <div class="anim-title">恭喜胜利你找到好友BOBO！获得0元大礼包</div>
+                    <div class="anim-desc">总步数：<span id="win-steps">0</span> 步，你太厉害了！</div>
+                    <div class="anim-btns">
+                        <button class="anim-btn anim-btn-primary" id="win-restart">再来一局</button>
+                        <button class="anim-btn anim-btn-default" id="win-quit">退出游戏</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 死亡视频弹窗 -->
+        <div id="death-modal" class="anim-modal death-modal">
+            <div class="anim-content">
+                <video class="anim-video" id="death-video" loop>
+                    <source src="img/niao.mp4" type="video/mp4">
+                </video>
+                <div class="anim-info">
+                    <div class="anim-title">被鬼抓到！游戏结束</div>
+                    <div class="anim-desc">本次共走了：<span id="death-steps">0</span> 步，再接再厉！</div>
+                    <div class="anim-btns">
+                        <button class="anim-btn anim-btn-primary" id="death-restart">重新挑战</button>
+                        <button class="anim-btn anim-btn-default" id="death-quit">退出游戏</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 迷宫生成器类
+        class RandomMazeGenerator {
+            constructor() {
+                // 固定迷宫尺寸为25×25
+                this.width = 25;
+                this.height = 25;
+
+                // 初始化迷宫（全部设为墙）
+                this.maze = Array(this.height).fill().map(() =>
+                    Array(this.width).fill('#')
+                );
+
+                // 起点和终点
+                this.start = [1, 1];  // [x, y]
+                this.end = [this.height - 2, this.width - 2];
+
+                // 存储最短路径
+                this.shortestPath = [];
+            }
+
+            // 获取指定范围内的随机奇数
+            getRandomOddNumber(min, max) {
+                const numbers = [];
+                for (let i = min; i < max; i += 2) {
+                    numbers.push(i);
+                }
+                return numbers[Math.floor(Math.random() * numbers.length)];
+            }
+
+            // 随机打乱数组
+            shuffleArray(array) {
+                for (let i = array.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [array[i], array[j]] = [array[j], array[i]];
+                }
+                return array;
+            }
+
+            // 生成随机迷宫
+            generateRandomMaze() {
+                console.log(`生成 ${this.width}×${this.height} 迷宫`);
+
+                const maxAttempts = 3;
+                let success = false;
+
+                for (let attempt = 0; attempt < maxAttempts; attempt++) {
+                    console.log(`尝试 ${attempt + 1}/${maxAttempts}`);
+
+                    // 重置迷宫
+                    this.maze = Array(this.height).fill().map(() =>
+                        Array(this.width).fill('#')
+                    );
+
+                    // 随机选择算法
+                    const algorithms = ['dfs', 'prim', 'recursive_division'];
+                    const algorithm = algorithms[Math.floor(Math.random() * algorithms.length)];
+
+                    console.log(`使用${algorithm}算法生成`);
+
+                    if (algorithm === 'dfs') {
+                        this.generateWithDFS();
+                    } else if (algorithm === 'prim') {
+                        this.generateWithPrim();
+                    } else {
+                        this.generateWithRecursiveDivision();
+                    }
+
+                    // 检查是否有唯一通路
+                    if (this.hasUniquePath()) {
+                        console.log("✓ 生成成功！迷宫有唯一通路");
+                        success = true;
+                        break;
+                    } else {
+                        console.log("✗ 迷宫不满足唯一通路要求，重新生成...");
+                    }
+                }
+
+                // 标记起点和终点
+                this.maze[this.start[0]][this.start[1]] = 'S';
+                this.maze[this.end[0]][this.end[1]] = 'E';
+
+                // 确保连通性
+                if (!this.isConnected()) {
+                    console.log("⚠️ 修复迷宫连通性...");
+                    this.connectStartEnd();
+                }
+
+                // 计算最短路径
+                this.shortestPath = this.bfsFindPath(
+                    this.start[0], this.start[1],
+                    this.end[0], this.end[1]
+                );
+
+                return this.maze;
+            }
+
+            // DFS算法生成迷宫
+            generateWithDFS() {
+                // 初始化内部单元格为通路
+                for (let i = 0; i < this.height; i++) {
+                    for (let j = 0; j < this.width; j++) {
+                        if (i % 2 === 1 && j % 2 === 1) {
+                            this.maze[i][j] = '.';
+                        }
+                    }
+                }
+
+                // DFS栈和已访问集合
+                const stack = [this.start];
+                const visited = new Set();
+                visited.add(this.start.join(','));
+
+                // 方向：上下左右（步长2）
+                let directions = [[-2, 0], [0, 2], [2, 0], [0, -2]];
+                directions = this.shuffleArray(directions);
+
+                while (stack.length > 0) {
+                    const [x, y] = stack[stack.length - 1];
+                    const neighbors = [];
+
+                    // 寻找未访问的邻居
+                    for (const [dx, dy] of directions) {
+                        const nx = x + dx;
+                        const ny = y + dy;
+                        if (nx >= 0 && nx < this.height && ny >= 0 && ny < this.width) {
+                            if (!visited.has(`${nx},${ny}`)) {
+                                neighbors.push([nx, ny, dx, dy]);
+                            }
+                        }
+                    }
+
+                    if (neighbors.length > 0) {
+                        // 随机选择邻居
+                        const [nx, ny, dx, dy] = neighbors[Math.floor(Math.random() * neighbors.length)];
+
+                        // 打通墙壁
+                        this.maze[x + dx / 2][y + dy / 2] = '.';
+                        this.maze[nx][ny] = '.';
+
+                        // 标记已访问
+                        visited.add(`${nx},${ny}`);
+                        stack.push([nx, ny]);
+
+                        // 随机打乱方向
+                        directions = this.shuffleArray(directions);
+                    } else {
+                        stack.pop();
+                    }
+                }
+            }
+
+            // Prim算法生成迷宫
+            generateWithPrim() {
+                // 从起点开始
+                this.maze[this.start[0]][this.start[1]] = '.';
+
+                // 边界列表
+                const frontiers = [];
+
+                // 添加起点的边界
+                const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+                for (const [dx, dy] of dirs) {
+                    const nx = this.start[0] + dx;
+                    const ny = this.start[1] + dy;
+                    if (nx >= 0 && nx < this.height && ny >= 0 && ny < this.width) {
+                        if (this.maze[nx][ny] === '#') {
+                            frontiers.push([nx, ny, this.start[0], this.start[1]]);
+                        }
+                    }
+                }
+
+                while (frontiers.length > 0) {
+                    // 随机选择边界
+                    const idx = Math.floor(Math.random() * frontiers.length);
+                    const [fx, fy, px, py] = frontiers.splice(idx, 1)[0];
+
+                    // 如果仍是墙，打通
+                    if (this.maze[fx][fy] === '#') {
+                        this.maze[fx][fy] = '.';
+                        this.maze[(fx + px) / 2][(fy + py) / 2] = '.';
+
+                        // 添加新边界
+                        for (const [dx, dy] of dirs) {
+                            const nx = fx + dx;
+                            const ny = fy + dy;
+                            if (nx >= 0 && nx < this.height && ny >= 0 && ny < this.width) {
+                                if (this.maze[nx][ny] === '#') {
+                                    frontiers.push([nx, ny, fx, fy]);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 递归分割算法
+            generateWithRecursiveDivision() {
+                // 先全部设为通路
+                for (let i = 0; i < this.height; i++) {
+                    for (let j = 0; j < this.width; j++) {
+                        this.maze[i][j] = '.';
+                    }
+                }
+
+                // 开始递归分割
+                this.recursiveDivision(0, 0, this.width, this.height);
+            }
+
+            // 递归分割实现
+            recursiveDivision(x, y, width, height) {
+                if (width < 3 || height < 3) return;
+
+                if (width > height) {
+                    // 垂直分割
+                    const splitX = Math.floor(Math.random() * (width - 2)) + 1;
+                    const doorY = Math.floor(Math.random() * height) + y;
+
+                    // 画墙
+                    for (let i = y; i < y + height; i++) {
+                        if (i !== doorY) {
+                            this.maze[i][x + splitX] = '#';
+                        }
+                    }
+
+                    // 递归分割
+                    this.recursiveDivision(x, y, splitX, height);
+                    this.recursiveDivision(x + splitX + 1, y, width - splitX - 1, height);
+                } else {
+                    // 水平分割
+                    const splitY = Math.floor(Math.random() * (height - 2)) + 1;
+                    const doorX = Math.floor(Math.random() * width) + x;
+
+                    // 画墙
+                    for (let j = x; j < x + width; j++) {
+                        if (j !== doorX) {
+                            this.maze[y + splitY][j] = '#';
+                        }
+                    }
+
+                    // 递归分割
+                    this.recursiveDivision(x, y, width, splitY);
+                    this.recursiveDivision(x, y + splitY + 1, width, height - splitY - 1);
+                }
+            }
+
+            // 检查是否有唯一通路
+            hasUniquePath() {
+                const paths = this.findAllPaths();
+                return paths.length === 1;
+            }
+
+            // 找到所有路径
+            findAllPaths() {
+                // 找到第一条路径
+                const firstPath = this.bfsFindPath(
+                    this.start[0], this.start[1],
+                    this.end[0], this.end[1]
+                );
+
+                if (!firstPath) return [];
+
+                // 封锁第一条路径
+                const originalCells = [];
+                for (let i = 1; i < firstPath.length - 1; i++) {
+                    const [x, y] = firstPath[i];
+                    if (this.maze[x][y] !== 'S' && this.maze[x][y] !== 'E') {
+                        originalCells.push([[x, y], this.maze[x][y]]);
+                        this.maze[x][y] = '#';
+                    }
+                }
+
+                // 寻找第二条路径
+                const secondPath = this.bfsFindPath(
+                    this.start[0], this.start[1],
+                    this.end[0], this.end[1]
+                );
+
+                // 恢复
+                for (const [[x, y], val] of originalCells) {
+                    this.maze[x][y] = val;
+                }
+
+                if (secondPath) {
+                    return [firstPath, secondPath];
+                }
+                return [firstPath];
+            }
+
+            // BFS寻找路径
+            bfsFindPath(startX, startY, endX, endY) {
+                if (this.maze[startX][startY] === '#' || this.maze[endX][endY] === '#') {
+                    return null;
+                }
+
+                const queue = [[startX, startY, [[startX, startY]]]];
+                const visited = new Set();
+                visited.add(`${startX},${startY}`);
+
+                const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+
+                while (queue.length > 0) {
+                    const [x, y, path] = queue.shift();
+
+                    if (x === endX && y === endY) {
+                        return path;
+                    }
+
+                    for (const [dx, dy] of dirs) {
+                        const nx = x + dx;
+                        const ny = y + dy;
+                        if (nx >= 0 && nx < this.height && ny >= 0 && ny < this.width) {
+                            const cell = this.maze[nx][ny];
+                            if ((cell === '.' || cell === 'E' || cell === 'S') && !visited.has(`${nx},${ny}`)) {
+                                visited.add(`${nx},${ny}`);
+                                const newPath = [...path, [nx, ny]];
+                                queue.push([nx, ny, newPath]);
+                            }
+                        }
+                    }
+                }
+
+                return null;
+            }
+
+            // 检查起点和终点是否连通
+            isConnected() {
+                return this.bfsFindPath(this.start[0], this.start[1], this.end[0], this.end[1]) !== null;
+            }
+
+            // 确保起点和终点连通
+            connectStartEnd() {
+                // 简化处理：如果不连通，尝试打通一条路径
+                const path = this.bfsFindPath(this.start[0], this.start[1], this.end[0], this.end[1]) || [];
+                if (path.length === 0) {
+                    // 如果找不到路径，简单地打通一条直线
+                    for (let x = Math.min(this.start[0], this.end[0]); x <= Math.max(this.start[0], this.end[0]); x++) {
+                        this.maze[x][this.start[1]] = '.';
+                    }
+                    for (let y = Math.min(this.start[1], this.end[1]); y <= Math.max(this.start[1], this.end[1]); y++) {
+                        this.maze[this.end[0]][y] = '.';
+                    }
+                }
+            }
+        }
+
+        class TreasureSystem {
+            constructor(mazeGenerator) {
+                this.mazeGenerator = mazeGenerator; // 迷宫生成器实例
+                this.treasures = []; // 存储宝箱信息 [x, y, type] type: 'empty' 空宝箱 / 'globalView' 全局视野宝箱
+                this.globalViewActive = false; // 全局视野是否激活（避免与原有treasureEffects冲突）
+                this.globalViewTimer = null; // 全局视野定时器
+
+                // 初始化：在最短路径上随机投放4个宝箱
+                this.generateTreasures();
+            }
+
+            // 生成4个宝箱（最短路径上随机投放，功能宝箱不超过3个）
+            generateTreasures() {
+                const shortestPath = this.mazeGenerator.shortestPath;
+                if (shortestPath.length < 4) return; // 路径过短不生成（避免异常）
+
+                // 1. 从最短路径中随机筛选4个不重复的坐标
+                const availablePositions = [...shortestPath]; // 复制最短路径
+                const selectedPositions = [];
+                for (let i = 0; i < 4; i++) {
+                    if (availablePositions.length === 0) break;
+                    const randomIndex = Math.floor(Math.random() * availablePositions.length);
+                    const pos = availablePositions.splice(randomIndex, 1)[0];
+                    selectedPositions.push(pos);
+                }
+
+                // 2. 随机分配宝箱类型（功能宝箱≤3个）
+                const treasureTypes = [];
+                const globalViewCount = Math.floor(Math.random() * 4); // 0-3个全局视野宝箱
+                for (let i = 0; i < 4; i++) {
+                    if (i < globalViewCount) {
+                        treasureTypes.push('globalView');
+                    } else {
+                        treasureTypes.push('empty');
+                    }
+                }
+                // 打乱类型数组（避免功能宝箱集中）
+                treasureTypes.sort(() => Math.random() - 0.5);
+
+                // 3. 组装宝箱数据
+                for (let i = 0; i < selectedPositions.length; i++) {
+                    const [x, y] = selectedPositions[i];
+                    this.treasures.push([x, y, treasureTypes[i]]);
+                }
+            }
+
+            // 渲染单元格中的宝箱（应用treasure.jpg样式）
+            renderTreasureInCell(cell, x, y) {
+                // 检查当前单元格是否有宝箱
+                const hasTreasure = this.treasures.some(([tx, ty]) => tx === x && ty === y);
+                if (hasTreasure) {
+                    cell.classList.add('has-treasure'); // 应用你已定义的宝箱样式
+                }
+            }
+
+            // 检查玩家是否找到宝箱
+            checkFindTreasure(x, y) {
+                const treasureIndex = this.treasures.findIndex(([tx, ty]) => tx === x && ty === y);
+                if (treasureIndex === -1) return;
+
+                // 1. 获取宝箱类型并移除已找到的宝箱（避免重复拾取）
+                const [_, __, treasureType] = this.treasures.splice(treasureIndex, 1)[0];
+
+                // 2. 左上角显示提示（不挡视野，固定定位）
+                this.showTreasureTip(treasureType);
+
+                // 3. 处理全局视野功能
+                if (treasureType === 'globalView') {
+                    this.activateGlobalView();
+                }
+            }
+
+            // 左上角显示宝箱提示
+            showTreasureTip(treasureType) {
+                let tipText = treasureType === 'globalView' ? '✅ 找到全局视野宝箱（5秒）' : '📦 找到空宝箱';
+
+                // 检查是否已有提示元素，有则更新，无则创建
+                let tipElement = document.getElementById('treasure-tip');
+                if (!tipElement) {
+                    tipElement = document.createElement('div');
+                    tipElement.id = 'treasure-tip';
+                    // 样式：左上角、固定定位、不挡视野、高优先级、半透明背景
+                    Object.assign(tipElement.style, {
+                        position: 'fixed',
+                        top: '10px',
+                        left: '10px',
+                        zIndex: '9999',
+                        background: 'rgba(0, 0, 0, 0.7)',
+                        color: 'white',
+                        padding: '8px 15px',
+                        borderRadius: '4px',
+                        fontSize: '14px',
+                        fontWeight: 'bold'
+                    });
+                    document.body.appendChild(tipElement);
+                }
+
+                // 更新提示文本并设置自动消失（3秒）
+                tipElement.textContent = tipText;
+                clearTimeout(tipElement.tipTimer);
+                tipElement.tipTimer = setTimeout(() => {
+                    tipElement.remove();
+                }, 3000);
+            }
+
+            // 激活全局视野（5秒）
+            activateGlobalView() {
+                // 清除已有定时器（避免重复激活叠加时长）
+                if (this.globalViewTimer) {
+                    clearTimeout(this.globalViewTimer);
+                }
+
+                // 激活全局视野
+                this.globalViewActive = true;
+
+                // 5秒后关闭全局视野
+                this.globalViewTimer = setTimeout(() => {
+                    this.globalViewActive = false;
+                }, 5000);
+
+                // 强制重新渲染迷宫（立即生效全局视野）
+                const mazeGrid = document.getElementById('maze-grid');
+                if (mazeGrid) {
+                    // 触发MazeGame的renderMaze（通过现有逻辑间接触发，不改动原有代码）
+                    const event = new Event('renderMaze');
+                    document.dispatchEvent(event);
+                }
+            }
+
+            // 获取全局视野状态
+            isGlobalViewActive() {
+                return this.globalViewActive;
+            }
+
+            // 获取剩余未拾取的宝箱（用于渲染红点）
+            getRemainingTreasures() {
+                return [...this.treasures];
+            }
+        }
+
+        // 迷宫游戏类
+        class MazeGame {
+            constructor() {
+                this.mazeGenerator = new RandomMazeGenerator();
+                this.maze = this.mazeGenerator.generateRandomMaze();
+                this.treasureSystem = new TreasureSystem(this.mazeGenerator);
+                this.playerPosition = [...this.mazeGenerator.start];
+                this.steps = 0;
+                this.showPath = false;
+                this.isGameOver = false;
+
+                // 鬼的状态
+                this.ghost = {
+                    position: null,
+                    isActive: false,
+                    firstShow: true,
+                    isHidden: false
+                };
+
+                // ===== 新增：宝箱功能状态（包含全局透视核心状态） =====
+                this.treasureEffects = {
+                    isSpeedUp: false,
+                    speedUpRemaining: 0,
+                    isSlowDown: false,
+                    slowDownCount: 0,
+                    slowDownRemaining: 0,
+                    isGlobalView: false, // 全局透视是否生效
+                    globalViewRemaining: 0 // 透视剩余时长（毫秒）
+                };
+
+                this.renderMaze();
+                this.updateStats();
+            }
+
+
+
+            // 渲染迷宫
+            renderMaze() {
+                const mazeGrid = document.getElementById('maze-grid');
+                mazeGrid.innerHTML = '';
+                mazeGrid.style.gridTemplateColumns = `repeat(${this.mazeGenerator.width}, 25px)`;
+
+                // 获取玩家当前坐标
+                const [playerX, playerY] = this.playerPosition;
+
+                // 获取全局视野状态和剩余宝箱（支持红点渲染）
+                const isGlobalViewActive = this.treasureSystem ? this.treasureSystem.isGlobalViewActive() : false;
+                const remainingTreasures = this.treasureSystem ? this.treasureSystem.getRemainingTreasures() : [];
+
+                for (let i = 0; i < this.mazeGenerator.height; i++) {
+                    for (let j = 0; j < this.mazeGenerator.width; j++) {
+                        const cell = document.createElement('div');
+                        cell.className = 'maze-cell';
+
+                        // 修改可见性判断：全局视野激活时，整个地图可见
+                        const isInVisibleArea = isGlobalViewActive
+                            ? true
+                            : Math.abs(i - playerX) <= 1 && Math.abs(j - playerY) <= 1;
+
+                        if (isInVisibleArea) {
+                            // 可见区域：正常渲染所有元素
+                            if (i === this.playerPosition[0] && j === this.playerPosition[1]) {
+                                cell.classList.add('player');
+                                cell.textContent = 'P';
+                            } else if (i === this.mazeGenerator.start[0] && j === this.mazeGenerator.start[1]) {
+                                cell.classList.add('start');
+                                cell.textContent = 'S';
+                            }
+                            // 修正：end 单元格的判断语法（原语法错误导致代码中断）
+                            else if (i === this.mazeGenerator.end[0] && j === this.mazeGenerator.end[1]) {
+                                cell.classList.add('end');
+                                cell.textContent = 'E';
+                            } else if (this.maze[i][j] === '#') {
+                                cell.classList.add('wall');
+                                cell.textContent = '#';
+                            } else {
+                                if (this.showPath && this.isOnShortestPath(i, j)) {
+                                    cell.classList.add('path-highlight');
+                                    cell.textContent = '*';
+                                } else {
+                                    cell.classList.add('path');
+                                    cell.textContent = '.';
+                                }
+                            }
+
+                            // 渲染鬼
+                            if (this.ghost.isActive && i === this.ghost.position[0] && j === this.ghost.position[1]) {
+                                cell.classList.add('ghost');
+                                cell.textContent = 'G';
+                            }
+
+                            // 渲染宝箱（修复：确保 treasureSystem 存在再调用）
+                            if (this.treasureSystem) {
+                                this.treasureSystem.renderTreasureInCell(cell, i, j);
+                            }
+
+                            // 全局视野激活时，渲染宝箱红点（未拾取的宝箱）
+                            if (isGlobalViewActive) {
+                                const isTreasure = remainingTreasures.some(([tx, ty]) => tx === i && ty === j);
+                                if (isTreasure) {
+                                    // 给宝箱添加红点标记（不覆盖原有宝箱样式，通过伪元素实现）
+                                    cell.style.position = 'relative';
+                                    const redDot = document.createElement('div');
+                                    Object.assign(redDot.style, {
+                                        position: 'absolute',
+                                        bottom: '2px',
+                                        right: '2px',
+                                        width: '8px',
+                                        height: '8px',
+                                        background: 'red',
+                                        borderRadius: '50%',
+                                        zIndex: '1'
+                                    });
+                                    cell.appendChild(redDot);
+                                }
+                            }
+
+                        } else {
+                            // 不可见区域：全黑样式
+                            cell.style.background = '#000000';
+                            cell.textContent = '';
+                        }
+
+                        mazeGrid.appendChild(cell);
+                    }
+                }
+            }
+
+            // 检查是否在最短路径上
+            isOnShortestPath(x, y) {
+                return this.mazeGenerator.shortestPath.some(
+                    ([px, py]) => px === x && py === y
+                );
+            }
+
+            // 更新游戏状态
+            updateStats() {
+                document.getElementById('maze-size').textContent =
+                    `${this.mazeGenerator.width}×${this.mazeGenerator.height}`;
+                document.getElementById('player-steps').textContent = this.steps;
+                document.getElementById('player-pos').textContent =
+                    `(${this.playerPosition[0]},${this.playerPosition[1]})`;
+            }
+
+            // 移动玩家
+            movePlayer(direction) {
+                if (this.isGameOver) return;
+
+                let [x, y] = this.playerPosition;
+
+                // 根据方向计算新位置
+                switch (direction) {
+                    case 'up':
+                        x--;
+                        break;
+                    case 'down':
+                        x++;
+                        break;
+                    case 'left':
+                        y--;
+                        break;
+                    case 'right':
+                        y++;
+                        break;
+                }
+
+                // 检查新位置是否有效（不是墙壁且在迷宫内）
+                if (x >= 0 && x < this.mazeGenerator.height &&
+                    y >= 0 && y < this.mazeGenerator.width &&
+                    this.maze[x][y] !== '#') {
+
+                    // 更新玩家位置
+                    this.playerPosition = [x, y];
+                    this.steps++;
+
+                    // ===== 新增：检查是否找到宝藏 =====
+                    if (this.treasureSystem) {
+                        this.treasureSystem.checkFindTreasure(x, y);
+                    }
+
+                    // 检查是否到达10步，激活鬼
+                    if (this.steps === 10 && !this.ghost.isActive) {
+                        this.activateGhost();
+                    }
+
+                    // 如果鬼已激活，移动鬼
+                    if (this.ghost.isActive) {
+                        this.moveGhost();
+                    }
+
+                    // 检查是否到达终点
+                    if (x === this.mazeGenerator.end[0] && y === this.mazeGenerator.end[1]) {
+                        this.endGame(true);
+                    }
+
+                    // 检查是否被鬼抓到
+                    if (this.ghost.isActive && this.checkCollision(this.playerPosition, this.ghost.position)) {
+                        this.endGame(false);
+                    }
+
+                    // 重新渲染迷宫和更新状态
+                    this.renderMaze();
+                    this.updateStats();
+                }
+            }
+
+            // 激活鬼
+            activateGhost() {
+                this.ghost.isActive = true;
+                this.ghost.position = [...this.mazeGenerator.start]; // 从起点出现
+            }
+
+            // 鬼的移动逻辑
+            moveGhost() {
+                // 随机决定移动0-2格，等概率
+                const moveSteps = Math.floor(Math.random() * 3); // 0, 1, 2的概率各1/3
+
+                for (let i = 0; i < moveSteps; i++) {
+                    // 寻找最短路径
+                    const path = this.findShortestPath(
+                        this.ghost.position[0], this.ghost.position[1],
+                        this.playerPosition[0], this.playerPosition[1]
+                    );
+
+                    // 如果有路径且长度大于1，移动一步
+                    if (path && path.length > 1) {
+                        this.ghost.position = path[1];
+
+                        // 检查移动后是否抓到玩家
+                        if (this.checkCollision(this.playerPosition, this.ghost.position)) {
+                            this.endGame(false);
+                            return;
+                        }
+                    }
+                }
+            }
+
+            // 寻找最短路径（BFS）
+            findShortestPath(startX, startY, endX, endY) {
+                if (this.maze[startX][startY] === '#' || this.maze[endX][endY] === '#') {
+                    return null;
+                }
+
+                const queue = [[startX, startY, [[startX, startY]]]];
+                const visited = new Set();
+                visited.add(`${startX},${startY}`);
+
+                const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+
+                while (queue.length > 0) {
+                    const [x, y, path] = queue.shift();
+
+                    if (x === endX && y === endY) {
+                        return path;
+                    }
+
+                    for (const [dx, dy] of dirs) {
+                        const nx = x + dx;
+                        const ny = y + dy;
+                        if (nx >= 0 && nx < this.mazeGenerator.height && ny >= 0 && ny < this.mazeGenerator.width) {
+                            const cell = this.maze[nx][ny];
+                            if ((cell === '.' || cell === 'E' || cell === 'S') && !visited.has(`${nx},${ny}`)) {
+                                visited.add(`${nx},${ny}`);
+                                const newPath = [...path, [nx, ny]];
+                                queue.push([nx, ny, newPath]);
+                            }
+                        }
+                    }
+                }
+
+                return null;
+            }
+
+            // 检查碰撞
+            checkCollision(pos1, pos2) {
+                return pos1[0] === pos2[0] && pos1[1] === pos2[1];
+            }
+
+            // 游戏结束
+            endGame(isWin) {
+                this.isGameOver = true;
+                const winModal = document.getElementById('win-modal');
+                const deathModal = document.getElementById('death-modal');
+                const winVideo = document.getElementById('win-video');
+                const deathVideo = document.getElementById('death-video');
+                const winSteps = document.getElementById('win-steps');
+                const deathSteps = document.getElementById('death-steps');
+
+                // 重置所有弹窗状态 + 暂停所有视频
+                winModal.classList.remove('active');
+                deathModal.classList.remove('active');
+                winVideo.pause();
+                deathVideo.pause();
+
+
+                if (isWin) {
+                    // 胜利逻辑：填充步数 + 显示弹窗 + 自动播放视频
+                    winSteps.textContent = this.steps;
+                    winModal.classList.add('active');
+                    winVideo.play().catch(err => console.log('胜利视频播放失败:', err));
+                } else {
+                    // 死亡逻辑：填充步数 + 显示弹窗 + 自动播放视频
+                    deathSteps.textContent = this.steps;
+                    deathModal.classList.add('active');
+                    deathVideo.play().catch(err => console.log('死亡视频播放失败:', err));
+                }
+            }
+
+            // 显示/隐藏最短路径
+            togglePathDisplay() {
+                if (this.isGameOver) return;
+                this.showPath = !this.showPath;
+                this.renderMaze();
+            }
+
+            // 重新开始游戏
+            restartGame() {
+                this.mazeGenerator = new RandomMazeGenerator();
+                this.maze = this.mazeGenerator.generateRandomMaze();
+                this.playerPosition = [...this.mazeGenerator.start];
+                this.steps = 0;
+                this.showPath = false;
+                this.isGameOver = false;
+                this.ghost = {
+                    position: null,
+                    isActive: false,
+                    firstShow: true,
+                    isHidden: false
+                };
+
+                this.renderMaze();
+                this.updateStats();
+            }
+        }
+
+        // 游戏初始化和事件监听
+        document.addEventListener('DOMContentLoaded', () => {
+            // ========== 新增：前置视频弹窗核心逻辑 ==========
+            const videoStartModal = document.getElementById('video-start-modal');
+            const startVideo = document.getElementById('start-video');
+            const manualCloseVideo = document.getElementById('manual-close-video');
+            const originStartModal = document.getElementById('start-modal');
+
+            // 初始隐藏游戏说明弹窗，等待视频结束再显示
+            originStartModal.classList.add('hidden');
+            videoStartModal.classList.remove('hidden');
+            
+            // 监听视频播放完成事件 → 自动关闭视频弹窗 + 显示游戏说明
+            startVideo.addEventListener('ended', () => {
+                videoStartModal.style.display = 'none';
+                originStartModal.style.display = 'flex'; // 显示原有的游戏说明弹窗
+            });
+
+            // 监听手动跳过按钮 → 强制关闭视频弹窗 + 显示游戏说明
+            manualCloseVideo.addEventListener('click', () => {
+                startVideo.pause(); // 暂停视频
+                videoStartModal.style.display = 'none';
+                originStartModal.style.display = 'flex'; // 显示原有的游戏说明弹窗
+            });
+            // ========== 前置视频逻辑结束 ==========
+            // 开始弹窗
+            const startModal = document.getElementById('start-modal');
+            const modalStartBtn = document.getElementById('modal-start-btn');
+            const btnPlay = document.getElementById('btn-play');
+            const mazeView = document.getElementById('maze-view');
+            const gameControls = document.getElementById('game-controls');
+            const btnHelp = document.getElementById('btn-help');
+            const btnShowPath = document.getElementById('btn-show-path');
+            const btnQuit = document.getElementById('btn-quit');
+            const btnRestart = document.getElementById('btn-restart');
+
+            let game;
+
+            // 关闭开始弹窗
+            modalStartBtn.addEventListener('click', () => {
+                startModal.style.display = 'none';
+            });
+
+            // 开始游戏
+            btnPlay.addEventListener('click', () => {
+                btnPlay.classList.add('hidden');
+                mazeView.classList.remove('hidden');
+                gameControls.classList.remove('hidden');
+                game = new MazeGame();
+            });
+
+            // 重新开始游戏
+            btnRestart.addEventListener('click', () => {
+                if (game) {
+                    game.restartGame();
+                }
+            });
+
+            // 显示路径
+            btnShowPath.addEventListener('click', () => {
+                if (game) {
+                    game.togglePathDisplay();
+                }
+            });
+
+            // 退出游戏
+            btnQuit.addEventListener('click', () => {
+                if (game) {
+                    game.ghostMusic.pause();
+                }
+                btnPlay.classList.remove('hidden');
+                mazeView.classList.add('hidden');
+                gameControls.classList.add('hidden');
+                game = null;
+            });
+
+            // 显示帮助
+            btnHelp.addEventListener('click', () => {
+                showHelp();
+            });
+
+            // 键盘控制
+            document.addEventListener('keydown', (e) => {
+                if (!game) return;
+
+                // 阻止方向键默认滚动行为
+                if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+                    e.preventDefault();
+                }
+
+                switch (e.key.toLowerCase()) {
+                    // 移动控制
+                    case 'arrowup':
+                    case 'w':
+                        game.movePlayer('up');
+                        break;
+                    case 'arrowdown':
+                    case 's':
+                        game.movePlayer('down');
+                        break;
+                    case 'arrowleft':
+                    case 'a':
+                        game.movePlayer('left');
+                        break;
+                    case 'arrowright':
+                    case 'd':
+                        game.movePlayer('right');
+                        break;
+                    // 功能快捷键
+                    case 'm':
+                        game.togglePathDisplay();
+                        break;
+                    case 'h':
+                        showHelp();
+                        break;
+                    case 'q':
+                        btnPlay.classList.remove('hidden');
+                        mazeView.classList.add('hidden');
+                        gameControls.classList.add('hidden');
+                        game = null;
+                        break;
+                    case 'r':
+                        game.restartGame();
+                        break;
+                }
+            });
+
+            // 胜利弹窗按钮
+            document.getElementById('win-restart').addEventListener('click', () => {
+                if (game) {
+                    game.restartGame();
+                    document.getElementById('win-modal').classList.remove('active');
+                    document.getElementById('win-video').pause();
+                }
+            });
+            document.getElementById('win-quit').addEventListener('click', () => {
+                document.getElementById('win-modal').classList.remove('active');
+                document.getElementById('win-video').pause();
+                btnPlay.classList.remove('hidden');
+                mazeView.classList.add('hidden');
+                gameControls.classList.add('hidden');
+                game = null;
+            });
+
+            // 死亡弹窗按钮
+            document.getElementById('death-restart').addEventListener('click', () => {
+                if (game) {
+                    game.restartGame();
+                    document.getElementById('death-modal').classList.remove('active');
+                    document.getElementById('death-video').pause();
+                }
+            });
+            document.getElementById('death-quit').addEventListener('click', () => {
+                document.getElementById('death-modal').classList.remove('active');
+                document.getElementById('death-video').pause();
+                btnPlay.classList.remove('hidden');
+                mazeView.classList.add('hidden');
+                gameControls.classList.add('hidden');
+                game = null;
+            });
+
+            // 显示帮助弹窗
+            function showHelp() {
+                const helpModal = document.createElement('div');
+                helpModal.className = 'help-modal';
+                helpModal.innerHTML = `
+                        <div class="help-content">
+                            <h2>游戏帮助</h2>
+                            <p><strong>移动控制:</strong></p>
+                            <ul>
+                                <li>方向键: 上下左右移动</li>
+                                <li>WASD键: 上下左右移动</li>
+                            </ul>
+                            <p><strong>功能键:</strong></p>
+                            <ul>
+                                <li>M: 显示/隐藏最短路径</li>
+                                <li>H: 显示帮助</li>
+                                <li>Q: 退出游戏</li>
+                                <li>R: 重新开始游戏</li>
+                            </ul>
+                            <button class="close-btn" onclick="this.parentElement.parentElement.remove()">关闭</button>
+                        </div>
+                    `;
+                document.body.appendChild(helpModal);
+            }
+
+
+        });
+    </script>
+</body>
+
+</html>
